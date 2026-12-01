@@ -474,6 +474,7 @@ func main() {
 	})
 
 	srv.registerUIRoutes(mux)
+	srv.registerMailRoutes(mux) // /mail: JZ's mail view, not linked from /ui
 
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.port,
