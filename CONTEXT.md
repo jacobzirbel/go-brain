@@ -81,3 +81,21 @@ JZ discarding a pending file's changes, restoring its reviewed version and locat
 **Review Queue**:
 Every pending file across all namespaces, worked through in the UI.
 _Synonyms_: inbox (the UI's label — not the `inbox/` space in `global`)
+
+### Mail
+
+**Mail**:
+A message from one bot's mailbox to another's. It is messaging, not memory: it lives outside files and is never reviewed (ADR-0006).
+
+**Mailbox**:
+A slug that receives mail. Each bot (`claude`, `scheduler`, …) sends from its mailbox and checks it. `jz` is JZ's own mailbox: bots mail it only when they have something for him, and only JZ reads or archives it, on `/mail`.
+
+**Thread**:
+A first message and its replies (`mail_send` with `reply_to`). Identified by the first message's id.
+
+**Handled**:
+Mail its recipient has archived (`mail_archive`). It is kept forever, and reply-needed mail carries a one-line **outcome**.
+_Synonyms_: archived mail (not an archived file)
+
+**JZ-read**:
+JZ's own read flag on mail, set on `/mail` or at send time with `jz_seen`. Independent of the recipient's read state.
