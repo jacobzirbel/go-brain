@@ -163,6 +163,10 @@ func NewSQLiteStore(path string) (*SQLiteStore, error) {
 	if err := backfillFTSIfEmpty(db); err != nil {
 		return nil, err
 	}
+	// Mail lives in its own tables, outside entries and review (ADR-0006).
+	if err := initMailSchema(db); err != nil {
+		return nil, err
+	}
 	return &SQLiteStore{db: db}, nil
 }
 
