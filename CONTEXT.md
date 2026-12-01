@@ -88,7 +88,7 @@ _Synonyms_: inbox (the UI's label — not the `inbox/` space in `global`)
 A message from one bot's mailbox to another's. It is messaging, not memory: it lives outside files and is never reviewed (ADR-0006).
 
 **Mailbox**:
-A bot's slug (`claude`, `scheduler`, …) that it sends from and checks. JZ has none; `jz` is reserved.
+A slug that receives mail. Each bot (`claude`, `scheduler`, …) sends from its mailbox and checks it. `jz` is JZ's own mailbox: bots mail it only when they have something for him, and only JZ reads or archives it, on `/mail`.
 
 **Thread**:
 A first message and its replies (`mail_send` with `reply_to`). Identified by the first message's id.

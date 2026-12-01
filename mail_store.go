@@ -4,9 +4,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Mail: bot-to-bot messages. Mail is messaging, not memory (ADR-0006): it
@@ -22,13 +24,79 @@ import (
 var defaultMailboxes = []string{
 	"claude", "grok-bot", "scheduler", "finances", "madison-move", "madison-money",
 	"car-life", "dev-server", "picks", "work-loop", "gobrain-upkeep", "brain-swings",
-	"ambitious", "career", "tripper",
+	"ambitious", "career", "tripper", jzMailbox,
 }
 
-// reservedMailSlugs can never be a mailbox. JZ reads all mail on /mail but has
-// no mailbox: asks for him go through Scheduler's inbox/ask-* files.
-var reservedMailSlugs = map[string]string{
-	"jz": "JZ has no mailbox; asks for JZ go in Scheduler's inbox/ask-* files",
+// jzMailbox is JZ's own mailbox. Bots mail him there only when they have
+// something to tell him; he skims it as subject lines on /mail. It is
+// receive-only over MCP: JZ answers bots in their chats, and only /mail
+// (JZ himself) reads, marks or archives it.
+const jzMailbox = "jz"
+
+// reservedMailSlugs can never be a mailbox. Empty today; kept so a slug can be
+// blocked with an explanation in one line.
+var reservedMailSlugs = map[string]string{}
+
+// humanMailboxes receive mail but never act over MCP: no sending from them,
+// and no mail_check/mail_read/mail_archive as them (that would mark JZ's mail
+// read or handled behind his back). mail_subjects can still list them.
+var humanMailboxes = map[string]string{
+	jzMailbox: "the jz mailbox is JZ's: only he reads or archives it, on /mail. List it with mail_subjects",
+}
+
+// mailSubjectMaxFor is the subject cap per recipient: tighter for JZ.
+var mailSubjectMaxFor = map[string]int{jzMailbox: 60}
+
+// vagueSubjects are rejected outright (after dropping Re:/Fwd: and
+// punctuation): they don't let the reader act from the line alone.
+var vagueSubjects = map[string]bool{
+	"update": true, "quick update": true, "status": true, "status update": true, "question": true,
+	"quick question": true, "a question": true, "fyi": true, "hi": true, "hello": true, "hey": true,
+	"ping": true, "note": true, "quick note": true, "help": true, "check in": true, "checking in": true,
+	"follow up": true, "following up": true, "followup": true, "todo": true, "misc": true,
+	"thoughts": true, "heads up": true, "news": true, "info": true, "request": true, "important": true,
+	"urgent": true, "action needed": true, "for you": true, "re": true, "test": true,
+}
+
+var subjectWordRe = regexp.MustCompile(`[\p{L}\p{N}$%'’-]+`)
+
+// checkSubject enforces short, specific subjects. Only subjects a bot wrote are
+// checked for vagueness; a reply's defaulted "Re: <original>" already passed.
+func checkSubject(subject, to string, written bool) (string, error) {
+	subject, err := oneLine("subject", subject, 1<<20)
+	if err != nil {
+		return "", err
+	}
+	if subject == "" {
+		return "", mailErr("missing required argument: subject")
+	}
+	max := mailSubjectMax
+	if m, ok := mailSubjectMaxFor[to]; ok {
+		max = m
+	}
+	if !written {
+		return fitSubject(subject, max), nil
+	}
+	if n := utf8.RuneCountInString(subject); n > max {
+		return "", mailErr("subject is %d chars; max %d for %s. Shorten it to what the reader must know or do; details go in the body", n, max, to)
+	}
+	core := strings.ToLower(subject)
+	for _, p := range []string{"re:", "fwd:", "fw:"} {
+		core = strings.TrimSpace(strings.TrimPrefix(core, p))
+	}
+	words := subjectWordRe.FindAllString(core, -1)
+	if vagueSubjects[strings.Join(words, " ")] || len(words) < mailSubjectMin {
+		return "", mailErr("subject %q is too vague: write a line the reader can act on alone, e.g. \"Approve $40 Costco reorder by Fri?\"", subject)
+	}
+	return subject, nil
+}
+
+func fitSubject(s string, max int) string {
+	if utf8.RuneCountInString(s) <= max {
+		return s
+	}
+	r := []rune(s)
+	return strings.TrimSpace(string(r[:max-1])) + "…"
 }
 
 // mailOutcomeRequired reports whether archiving m needs a one-line outcome.
@@ -36,7 +104,8 @@ var reservedMailSlugs = map[string]string{
 var mailOutcomeRequired = func(m MailMessage) bool { return m.ReplyNeeded }
 
 const (
-	mailSubjectMax  = 200
+	mailSubjectMax  = 70 // all mail: a subject must fit on one skimmed line
+	mailSubjectMin  = 2  // words; "Update" or "Question" alone says nothing
 	mailOutcomeMax  = 200
 	mailCheckCap    = 50
 	mailListCap     = 300 // threads shown on /mail per view
@@ -180,6 +249,9 @@ func (s *SQLiteStore) checkMailbox(role, slug string, mustBeActive bool) error {
 	if why, ok := reservedMailSlugs[slug]; ok {
 		return mailErr("%q is not a mailbox: %s", slug, why)
 	}
+	if why, ok := humanMailboxes[slug]; ok && role != "to" && role != "mailbox" {
+		return mailErr("%s cannot be %q: %s", role, slug, why)
+	}
 	known, err := s.Mailboxes(!mustBeActive)
 	if err != nil {
 		return err
@@ -231,6 +303,7 @@ func (s *SQLiteStore) SendMail(in MailSend) (MailMessage, error) {
 
 	var thread int64
 	var inReply sql.NullInt64
+	subjectDefaulted := false
 	if in.ReplyTo != 0 {
 		orig, err := scanMail(tx.QueryRow(`SELECT `+mailCols+` FROM mail_messages WHERE id=?`, in.ReplyTo), false)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -248,6 +321,7 @@ func (s *SQLiteStore) SendMail(in MailSend) (MailMessage, error) {
 			}
 		}
 		if strings.TrimSpace(in.Subject) == "" {
+			subjectDefaulted = true
 			in.Subject = orig.Subject
 			if !strings.HasPrefix(strings.ToLower(in.Subject), strings.ToLower(mailReplyPrefix)) {
 				in.Subject = mailReplyPrefix + in.Subject
@@ -257,12 +331,9 @@ func (s *SQLiteStore) SendMail(in MailSend) (MailMessage, error) {
 	if err := s.checkMailbox("to", in.To, true); err != nil {
 		return MailMessage{}, err
 	}
-	subject, err := oneLine("subject", in.Subject, mailSubjectMax)
+	subject, err := checkSubject(in.Subject, in.To, !subjectDefaulted)
 	if err != nil {
 		return MailMessage{}, err
-	}
-	if subject == "" {
-		return MailMessage{}, mailErr("missing required argument: subject")
 	}
 	body := normalizeLineEndings(in.Body)
 	if strings.TrimSpace(body) == "" {
@@ -276,6 +347,10 @@ func (s *SQLiteStore) SendMail(in MailSend) (MailMessage, error) {
 		(thread_id, in_reply_to, from_slug, to_slug, subject, body, reply_needed, jz_read_at)
 		VALUES (0, ?, ?, ?, ?, ?, ?, ?)`,
 		inReply, in.From, in.To, subject, body, in.ReplyNeeded, jz)
+	if err == nil && in.To == jzMailbox && jz.Valid {
+		// JZ is the recipient, so his read flag is the recipient's too.
+		_, err = tx.Exec(`UPDATE mail_messages SET read_at=jz_read_at WHERE id=last_insert_rowid()`)
+	}
 	if err != nil {
 		return MailMessage{}, err
 	}
@@ -539,6 +614,9 @@ type MailThread struct {
 	AwaitingAt  string // when that message was sent
 	Participant map[string]bool
 	ReplyOpen   bool
+	ToJZ        bool   // has mail to the jz mailbox
+	ToJZOpen    bool   // has mail to jz that JZ hasn't archived
+	ToJZFrom    string // sender of the newest mail to jz
 }
 
 type MailFilter struct {
@@ -546,6 +624,7 @@ type MailFilter struct {
 	Box    string // only threads this slug sent or received in
 	Status string // "", "open", "closed"
 	Reply  bool   // only threads with an open reply-needed message
+	ToJZ   bool   // JZ's mailbox view: only threads with mail to jz; open/closed is about that mail
 }
 
 // MailThreads aggregates headers (no bodies) into thread summaries, newest
@@ -586,6 +665,12 @@ func (s *SQLiteStore) MailThreads(f MailFilter) ([]MailThread, int, error) {
 		if m.Outcome != "" {
 			t.Outcome = m.Outcome
 		}
+		if m.To == jzMailbox {
+			t.ToJZ, t.ToJZFrom = true, m.From
+			if m.ArchivedAt == "" {
+				t.ToJZOpen = true
+			}
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
@@ -593,11 +678,17 @@ func (s *SQLiteStore) MailThreads(f MailFilter) ([]MailThread, int, error) {
 	out := []MailThread{}
 	for _, id := range order {
 		t := byID[id]
+		closed := t.Closed
+		if f.ToJZ {
+			closed = !t.ToJZOpen
+		}
 		switch {
+		case f.ToJZ && !t.ToJZ:
+			continue
 		case f.Unread && t.JZUnread == 0,
 			f.Box != "" && !t.Participant[f.Box],
-			f.Status == "open" && t.Closed,
-			f.Status == "closed" && !t.Closed,
+			f.Status == "open" && closed,
+			f.Status == "closed" && !closed,
 			f.Reply && !t.ReplyOpen:
 			continue
 		}
@@ -646,16 +737,34 @@ func (s *SQLiteStore) MarkJZ(threads []int64, read bool) error {
 		return err
 	}
 	defer tx.Rollback()
-	q := `UPDATE mail_messages SET jz_read_at=NULL WHERE thread_id=?`
+	// For mail to the jz mailbox JZ is the recipient, so read_at follows his
+	// flag (except on handled mail, which stays read).
+	q := []string{
+		`UPDATE mail_messages SET jz_read_at=NULL WHERE thread_id=?`,
+		`UPDATE mail_messages SET read_at=NULL WHERE thread_id=? AND to_slug='jz' AND archived_at IS NULL`,
+	}
 	if read {
-		q = `UPDATE mail_messages SET jz_read_at=COALESCE(jz_read_at, datetime('now')) WHERE thread_id=?`
+		q = []string{
+			`UPDATE mail_messages SET jz_read_at=COALESCE(jz_read_at, datetime('now')) WHERE thread_id=?`,
+			`UPDATE mail_messages SET read_at=COALESCE(read_at, jz_read_at) WHERE thread_id=? AND to_slug='jz'`,
+		}
 	}
 	for _, t := range threads {
-		if _, err := tx.Exec(q, t); err != nil {
-			return err
+		for _, stmt := range q {
+			if _, err := tx.Exec(stmt, t); err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit()
+}
+
+// JZInboxCounts reports mail to the jz mailbox JZ hasn't handled, and how
+// much of that he hasn't read.
+func (s *SQLiteStore) JZInboxCounts() (open, unread int, err error) {
+	err = s.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(jz_read_at IS NULL), 0) FROM mail_messages
+		WHERE to_slug='jz' AND archived_at IS NULL`).Scan(&open, &unread)
+	return
 }
 
 // JZUnreadCount is the number of messages JZ hasn't read.
@@ -663,4 +772,110 @@ func (s *SQLiteStore) JZUnreadCount() (int, error) {
 	var n int
 	err := s.db.QueryRow(`SELECT COUNT(*) FROM mail_messages WHERE jz_read_at IS NULL`).Scan(&n)
 	return n, err
+}
+
+// ArchiveJZ is JZ handling his own mail from /mail: every unarchived message
+// to the jz mailbox in the given threads is archived (never deleted) and
+// marked read. The outcome is optional — JZ usually answers in the bot's chat —
+// and, when given, reaches the sender once through mail_check.
+func (s *SQLiteStore) ArchiveJZ(threads []int64, outcome string) (int, error) {
+	outcome, err := oneLine("outcome", outcome, mailOutcomeMax)
+	if err != nil {
+		return 0, err
+	}
+	var oc any
+	if outcome != "" {
+		oc = outcome
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	n := 0
+	for _, t := range threads {
+		res, err := tx.Exec(`UPDATE mail_messages SET archived_at=datetime('now'),
+			read_at=COALESCE(read_at, datetime('now')), jz_read_at=COALESCE(jz_read_at, datetime('now')),
+			outcome=COALESCE(?, outcome)
+			WHERE thread_id=? AND to_slug='jz' AND archived_at IS NULL`, oc, t)
+		if err != nil {
+			return 0, err
+		}
+		k, _ := res.RowsAffected()
+		n += int(k)
+	}
+	return n, tx.Commit()
+}
+
+// MailSubjects lists a mailbox as one line per message, newest first:
+// "m12 · 3h · scheduler · Subject · unread · reply needed". Read-only: it
+// changes nobody's state, so any bot may list any mailbox (e.g. jz, to avoid
+// mailing JZ something he already has). Unarchived mail only unless
+// includeArchived.
+func (s *SQLiteStore) MailSubjects(mailbox string, includeArchived bool, limit int, now time.Time) ([]string, int, int, error) {
+	if err := s.checkMailbox("mailbox", mailbox, false); err != nil {
+		return nil, 0, 0, err
+	}
+	if limit <= 0 {
+		limit = 30
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	var unread, total int
+	q := `SELECT COALESCE(SUM(read_at IS NULL AND archived_at IS NULL), 0), COUNT(*) FROM mail_messages WHERE to_slug=?`
+	if !includeArchived {
+		q += ` AND archived_at IS NULL`
+	}
+	if err := s.db.QueryRow(q, mailbox).Scan(&unread, &total); err != nil {
+		return nil, 0, 0, err
+	}
+	lines := []string{}
+	if total == 0 {
+		return lines, 0, 0, nil
+	}
+	q = `SELECT ` + mailCols + ` FROM mail_messages WHERE to_slug=?`
+	if !includeArchived {
+		q += ` AND archived_at IS NULL`
+	}
+	rows, err := s.db.Query(q+` ORDER BY id DESC LIMIT ?`, mailbox, limit)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		m, err := scanMail(rows, false)
+		if err != nil {
+			return nil, 0, 0, err
+		}
+		line := fmt.Sprintf("m%d · %s · %s · %s", m.ID, mailAgeAt(m.SentAt, now), m.From, m.Subject)
+		switch {
+		case m.ArchivedAt != "":
+			line += " · handled"
+		case m.ReadAt == "":
+			line += " · unread"
+		}
+		if m.ReplyNeeded && m.ArchivedAt == "" {
+			line += " · reply needed"
+		}
+		lines = append(lines, line)
+	}
+	return lines, unread, total, rows.Err()
+}
+
+// mailAgeAt renders how long ago an RFC3339 time was: 5m, 3h, 2d.
+func mailAgeAt(rfc string, now time.Time) string {
+	t, err := time.Parse(time.RFC3339, rfc)
+	if err != nil {
+		return "?"
+	}
+	d := now.Sub(t)
+	switch {
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%dd", int(d.Hours()/24))
+	}
 }

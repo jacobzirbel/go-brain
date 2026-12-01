@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"strings"
+	"time"
 )
 
 // mail_*: bot-to-bot mail (ADR-0006). Separate tables, no review, never
@@ -40,19 +41,32 @@ var mailToolDefs = []toolDef{
 	},
 	{
 		Name:        "mail_send",
-		Description: "Send mail to one other bot. reply_to=<id> threads a reply (to and subject default from the original). Set jz_seen=true only if JZ watched you send it in this conversation. There is no jz mailbox.",
+		Description: "Send mail to one mailbox: another bot, or to=\"jz\" only when you have something JZ needs to know or decide. Write a subject he can act on from the line alone (max 70 chars, 60 to jz; vague ones like \"Update\" are rejected); details go in the body. reply_to=<id> threads a reply (to and subject default from the original). Set jz_seen=true only if JZ watched you send it in this conversation.",
 		InputSchema: inputSchema{
 			Type: "object",
 			Properties: map[string]property{
 				"from":         {Type: "string", Description: mailMeDescription},
-				"to":           {Type: "string", Description: "Recipient mailbox slug. Optional with reply_to."},
-				"subject":      {Type: "string", Description: "One line. Optional with reply_to (defaults to \"Re: <original>\")."},
+				"to":           {Type: "string", Description: "Recipient mailbox slug; \"jz\" is JZ's own. Optional with reply_to."},
+				"subject":      {Type: "string", Description: "One specific, actionable line, e.g. \"Approve $40 Costco reorder by Fri?\". Max 70 chars (60 to jz). Optional with reply_to (defaults to \"Re: <original>\")."},
 				"body":         {Type: "string", Description: "Markdown body."},
 				"reply_needed": {Type: "boolean", Description: "The recipient owes you an answer. Defaults to false."},
 				"reply_to":     {Type: "integer", Description: "Optional. Id of the message you're answering."},
 				"jz_seen":      {Type: "boolean", Description: "Optional. JZ saw this being sent, so it arrives already read for him."},
 			},
 			Required: []string{"from", "body"},
+		},
+	},
+	{
+		Name:        "mail_subjects",
+		Description: "List a mailbox's open mail as one line per message (id · age · from · subject · flags), newest first. Read-only; any mailbox, including jz (check it before mailing JZ so you don't repeat yourself).",
+		InputSchema: inputSchema{
+			Type: "object",
+			Properties: map[string]property{
+				"mailbox":          {Type: "string", Description: "Mailbox slug to list, e.g. \"jz\" or your own."},
+				"include_archived": {Type: "boolean", Description: "Also list handled mail. Defaults to false."},
+				"limit":            {Type: "integer", Description: "Max lines. Default 30, cap 100."},
+			},
+			Required: []string{"mailbox"},
 		},
 	},
 	{
@@ -77,6 +91,7 @@ func init() {
 	toolRunners["mail_read"] = toolEntry{run: toolMailRead}
 	toolRunners["mail_send"] = toolEntry{run: toolMailSend}
 	toolRunners["mail_archive"] = toolEntry{run: toolMailArchive}
+	toolRunners["mail_subjects"] = toolEntry{run: toolMailSubjects}
 }
 
 // mailCheckResult: an empty inbox serializes to exactly {"unread":0}.
@@ -170,4 +185,20 @@ func toolMailArchive(s *SQLiteStore, a toolArgs) (any, bool) {
 		return mailToolError(err), true
 	}
 	return mailArchiveResult{OK: true, Archived: n}, false
+}
+
+type mailSubjectsResult struct {
+	Mailbox string   `json:"mailbox"`
+	Unread  int      `json:"unread"`
+	Total   int      `json:"total"`
+	Lines   []string `json:"lines,omitempty"`
+}
+
+func toolMailSubjects(s *SQLiteStore, a toolArgs) (any, bool) {
+	box := a.slug("mailbox")
+	lines, unread, total, err := s.MailSubjects(box, a.boolean("include_archived"), a.integer("limit", 30), time.Now().UTC())
+	if err != nil {
+		return mailToolError(err), true
+	}
+	return mailSubjectsResult{Mailbox: box, Unread: unread, Total: total, Lines: lines}, false
 }
