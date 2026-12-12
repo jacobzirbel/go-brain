@@ -1,0 +1,224 @@
+{{/* Shared page chrome. ui_css and theme_boot_js are inlined so a page renders with no extra requests. */}}
+{{define "ui_css"}}
+  :root {
+    --bg: #ffffff;
+    --bg-panel: #f9fafb;
+    --bg-code: #f3f4f6;
+    --bg-pre: #f9fafb;
+    --text: #1f2937;
+    --text-muted: #6b7280;
+    --text-soft: #4b5563;
+    --link: #2563eb;
+    --link-hover: #1d4ed8;
+    --border: #e5e7eb;
+    --border-soft: #eef0f2;
+    --border-strong: #d1d5db;
+    --btn-bg: #2563eb;
+    --btn-hover: #1d4ed8;
+    --btn-text: #ffffff;
+    --btn-danger: #dc2626;
+    --btn-secondary: #6b7280;
+    --btn-success: #059669;
+    --pending: #d97706;
+    --banner-bg: #fef3c7;
+    --banner-border: #f59e0b;
+    --banner-text: #92400e;
+    --th-bg: #f9fafb;
+    --details-arrow: #9ca3af;
+    --shadow: rgba(0,0,0,0.04);
+  }
+  [data-theme="dark"] {
+    --bg: #18181b;
+    --bg-panel: #27272a;
+    --bg-code: #2a2a2e;
+    --bg-pre: #1f1f22;
+    --text: #e4e4e7;
+    --text-muted: #a1a1aa;
+    --text-soft: #d4d4d8;
+    --link: #60a5fa;
+    --link-hover: #93c5fd;
+    --border: #3f3f46;
+    --border-soft: #27272a;
+    --border-strong: #52525b;
+    --btn-bg: #3f3f46;
+    --btn-hover: #52525b;
+    --btn-text: #f4f4f5;
+    --btn-danger: #b91c1c;
+    --btn-secondary: #52525b;
+    --btn-success: #15803d;
+    --pending: #f59e0b;
+    --banner-bg: #292524;
+    --banner-border: #78716c;
+    --banner-text: #fbbf24;
+    --th-bg: #27272a;
+    --details-arrow: #71717a;
+    --shadow: rgba(0,0,0,0.4);
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: none; margin: 24px 24px; padding: 0; color: var(--text); background: var(--bg); font-size: 16px; line-height: 1.5; }
+  h1 { font-size: 24px; }
+  h2 { font-size: 20px; }
+  h1, h2, h3 { margin: 0 0 12px; }
+  a { color: var(--link); text-decoration: none; }
+  a:active { opacity: 0.6; }
+  @media (hover: hover) { a:hover { text-decoration: underline; color: var(--link-hover); } }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+  header h1 { font-size: 20px; }
+  header nav { display: flex; gap: 12px; align-items: center; }
+  header nav .inbox { display: inline-flex; align-items: center; gap: 4px; }
+  .theme-toggle { background: transparent; border: 1px solid var(--border); color: var(--text-muted); padding: 4px 10px; min-height: 0; border-radius: 6px; font-size: 14px; cursor: pointer; line-height: 1; }
+  @media (hover: hover) { .theme-toggle:hover { background: var(--bg-panel); color: var(--text); } }
+  .ns { background: var(--bg-panel); padding: 14px 16px; border-radius: 10px; margin-bottom: 14px; border: 1px solid var(--border); }
+  .ns > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; }
+  .ns > summary::-webkit-details-marker { display: none; }
+  .ns > summary::before { content: '▾'; font-size: 11px; color: var(--text-soft); margin-right: 8px; align-self: center; }
+  .ns:not([open]) > summary::before { content: '▸'; }
+  .ns > summary h3 { margin: 0; }
+  .ns h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .ns ul { list-style: none; margin: 0; padding: 0; }
+  .ns li { padding: 10px 0; border-top: 1px solid var(--border-soft); line-height: 1.4; }
+  .ns li:first-child { border-top: none; }
+  .ns li a { font-size: 16px; word-break: break-word; }
+  .meta { color: var(--text-muted); font-size: 13px; }
+  pre { background: var(--bg-pre); padding: 14px; border-radius: 8px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; border: 1px solid var(--border); font-size: 14px; line-height: 1.45; color: var(--text); }
+  textarea, input[type=text], input[type=password] { width: 100%; padding: 12px; font-size: 16px; box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: 8px; font-family: inherit; -webkit-appearance: none; background: var(--bg); color: var(--text); }
+  textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; min-height: 320px; font-size: 14px; }
+  button, .btn { background: var(--btn-bg); color: var(--btn-text); border: none; padding: 12px 18px; border-radius: 8px; cursor: pointer; font-size: 16px; display: inline-block; text-align: center; min-height: 44px; line-height: 1.2; font-family: inherit; }
+  @media (hover: hover) { button:hover, .btn:hover { background: var(--btn-hover); text-decoration: none; } }
+  .btn-danger { background: var(--btn-danger); }
+  .btn-secondary { background: var(--btn-secondary); }
+  .btn-success { background: var(--btn-success); }
+  .actions { margin: 16px 0; display: flex; gap: 10px; flex-wrap: wrap; }
+  .actions > * { flex: 1 1 auto; min-width: 120px; }
+  .field { margin: 14px 0; }
+  .field label { display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
+  .field-inline { display: flex; gap: 8px; align-items: center; margin: 12px 0; font-size: 14px; color: var(--text-soft); }
+  .field-inline input[type=checkbox] { width: 18px; height: 18px; margin: 0; }
+  .error { color: var(--btn-danger); margin: 8px 0; }
+  form.inline { display: inline; flex: 1 1 auto; }
+  ul.tree { list-style: none; margin: 0; padding: 0; }
+  ul.tree ul.tree { padding-left: 18px; border-left: 1px solid var(--border); margin-left: 4px; }
+  ul.tree li { padding: 6px 0; border-top: 1px solid var(--border-soft); line-height: 1.4; }
+  ul.tree li:first-child { border-top: none; }
+  ul.tree details > summary { cursor: pointer; list-style: none; padding: 2px 0; }
+  ul.tree details > summary::-webkit-details-marker { display: none; }
+  ul.tree details > summary::before { content: "▸"; display: inline-block; width: 1em; color: var(--details-arrow); transition: transform 0.1s; }
+  ul.tree details[open] > summary::before { transform: rotate(90deg); }
+  ul.tree .folder { font-weight: 600; }
+  ul.tree details > summary { display: flex; align-items: center; gap: 8px; }
+  ul.tree details > summary .approve-form { margin-left: auto; }
+  .inbox-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .inbox-row a { word-break: break-word; }
+  .inbox-row .approve-form { margin-left: auto; }
+  .approve-form { display: inline; }
+  .approve { background: transparent; color: var(--btn-success); border: 1px solid var(--border-strong); padding: 3px 11px; font-size: 12px; font-weight: 600; min-height: 0; border-radius: 999px; line-height: 1.5; cursor: pointer; white-space: nowrap; transition: background 0.12s, color 0.12s, border-color 0.12s; }
+  @media (hover: hover) { .approve:hover { background: var(--btn-success); border-color: var(--btn-success); color: #fff; } }
+  .approve:active { opacity: 0.65; }
+  .pending-dot { color: var(--pending); font-size: 14px; line-height: 1; }
+  .pending-tag { color: var(--pending); font-size: 12px; font-weight: 600; }
+  .ns-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--border-soft); }
+  .ns-row .ns-name { font-weight: 600; min-width: 150px; }
+  .ns-row.closed .ns-name { color: var(--text-soft); text-decoration: line-through; }
+  .tag-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--bg-code); border: 1px solid var(--border); border-radius: 999px; padding: 2px 4px 2px 9px; font-size: 12px; }
+  .tag-chip form { display: inline; }
+  .tag-chip button { background: transparent; border: 0; padding: 0; min-height: 0; line-height: 1; font-size: 12px; color: var(--text-soft); cursor: pointer; }
+  .tag-filter { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
+  .tag-filter button { background: var(--bg-code); border: 1px solid var(--border-strong); border-radius: 999px; padding: 3px 11px; font-size: 12px; min-height: 0; cursor: pointer; color: var(--text); }
+  .tag-filter button.active { background: var(--btn-success); border-color: var(--btn-success); color: #fff; }
+  .mini-tag { display: inline-block; background: var(--bg-code); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: normal; color: var(--text-soft); margin-left: 4px; }
+  .ns-picker { margin: 4px 0 18px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-panel); }
+  .ns-picker summary { cursor: pointer; font-size: 14px; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 8px; }
+  .ns-picker summary::-webkit-details-marker { display: none; }
+  .ns-picker summary::before { content: '▸'; font-size: 11px; color: var(--text-soft); }
+  .ns-picker[open] summary::before { content: '▾'; }
+  .ns-picker-body { margin-top: 12px; }
+  .ns-search { width: 100%; padding: 8px 12px; font-size: 14px; box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: 8px; font-family: inherit; background: var(--bg); color: var(--text); }
+  .ns-list { list-style: none; padding: 0; margin: 10px 0 0; max-height: 340px; overflow-y: auto; }
+  .ns-entry button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: transparent; border: 0; border-radius: 8px; padding: 7px 10px; font-size: 14px; min-height: 0; cursor: pointer; color: var(--text); }
+  .ns-entry button:hover { background: var(--bg-code); }
+  .ns-entry.selected button { background: var(--bg-code); font-weight: 600; }
+  .ns-entry .entry-tags { display: inline-flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
+  .review-banner { position: sticky; top: 0; z-index: 5; background: var(--banner-bg); border: 1px solid var(--banner-border); color: var(--banner-text); padding: 12px 14px; border-radius: 8px; margin: 16px 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .review-banner strong { flex: 1 1 auto; }
+  .review-banner form { display: inline; }
+  .review-banner button { padding: 8px 14px; font-size: 14px; min-height: 0; }
+  .diff-toolbar { display: flex; gap: 16px; align-items: center; margin: 8px 0 4px; font-size: 13px; color: var(--text-soft); }
+  .diff-toolbar label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .diff-toolbar input[type=checkbox] { width: 16px; height: 16px; margin: 0; }
+  .diff-container { border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; margin: 4px 0 12px; }
+  #diff { width: 100%; height: 480px; }
+  .comments { margin-top: 24px; border-top: 1px solid var(--border); padding-top: 16px; }
+  .comments h3 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 12px; display: flex; align-items: center; gap: 10px; }
+  .comments .toggle-history { font-size: 12px; font-weight: normal; text-transform: none; letter-spacing: normal; }
+  .comment { padding: 10px 12px; margin: 8px 0; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 6px; }
+  .comment.reviewed { opacity: 0.55; }
+  .comment .meta { font-size: 12px; margin-bottom: 4px; }
+  .comment .body { white-space: pre-wrap; word-break: break-word; }
+  .md { line-height: 1.6; word-wrap: break-word; }
+  .md h1 { font-size: 26px; margin: 24px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  .md h2 { font-size: 22px; margin: 22px 0 10px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+  .md h3 { font-size: 18px; margin: 20px 0 8px; }
+  .md h4, .md h5, .md h6 { font-size: 16px; margin: 16px 0 8px; }
+  .md p { margin: 0 0 12px; }
+  .md ul, .md ol { margin: 0 0 12px; padding-left: 28px; }
+  .md li { margin: 4px 0; }
+  .md li > p { margin: 0; }
+  .md code { background: var(--bg-code); padding: 2px 6px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; }
+  .md pre { background: var(--bg-pre); padding: 14px; border-radius: 8px; overflow-x: auto; border: 1px solid var(--border); }
+  .md pre code { background: transparent; padding: 0; font-size: 13px; }
+  .md blockquote { margin: 0 0 12px; padding: 4px 14px; border-left: 4px solid var(--border-strong); color: var(--text-soft); }
+  .md blockquote > :last-child { margin-bottom: 0; }
+  .md table { border-collapse: collapse; margin: 12px 0; width: 100%; }
+  .md table th, .md table td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
+  .md table th { background: var(--th-bg); }
+  .md hr { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+  .md img { max-width: 100%; height: auto; border-radius: 6px; }
+  .md input[type=checkbox] { margin-right: 6px; }
+  @media (max-width: 600px) {
+    body { margin: 12px auto; padding: 0 12px; }
+    header h1 { font-size: 18px; }
+    .ns { padding: 12px; }
+    #diff { height: 360px; }
+  }
+{{end}}
+
+{{/* theme_boot_js runs synchronously in <head> before paint so the stored theme
+     is applied before any styled content is rendered (no flash of wrong theme).
+     Also installs the global toggle + Monaco-aware setter used by the chrome
+     button and (on the file-view page) the diff editor. */}}
+{{define "theme_boot_js"}}
+(function () {
+  var saved = localStorage.getItem('gb-theme');
+  var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  var theme = saved || (prefersDark ? 'dark' : 'light');
+  document.documentElement.setAttribute('data-theme', theme);
+
+  window.gbCurrentTheme = function () {
+    return document.documentElement.getAttribute('data-theme') || 'light';
+  };
+  window.gbApplyTheme = function (t) {
+    document.documentElement.setAttribute('data-theme', t);
+    localStorage.setItem('gb-theme', t);
+    if (window.monaco && window.monaco.editor) {
+      window.monaco.editor.setTheme(t === 'dark' ? 'vs-dark' : 'vs');
+    }
+    var btn = document.getElementById('theme-toggle');
+    if (btn) btn.textContent = t === 'dark' ? '☀' : '☾';
+  };
+  window.gbToggleTheme = function () {
+    window.gbApplyTheme(window.gbCurrentTheme() === 'dark' ? 'light' : 'dark');
+  };
+})();
+{{end}}
+
+{{define "chrome_start"}}<!DOCTYPE html><html><head><title>go-brain</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>{{template "ui_css"}}</style>
+<script>{{template "theme_boot_js"}}</script>
+</head><body>
+{{template "chrome_header" .Chrome}}
+{{end}}
+
+{{define "chrome_end"}}</body></html>{{end}}

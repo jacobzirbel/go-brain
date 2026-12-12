@@ -75,8 +75,17 @@ type SQLiteStore struct {
 	db *sql.DB
 }
 
+// Close releases the database. Call it once the HTTP server has stopped.
+func (s *SQLiteStore) Close() error { return s.db.Close() }
+
 func NewSQLiteStore(path string) (*SQLiteStore, error) {
-	db, err := sql.Open("sqlite3", path)
+	// Concurrent tool calls share the file; wait for a lock instead of failing
+	// with "database is locked".
+	dsn := path
+	if !strings.Contains(path, "?") {
+		dsn += "?_busy_timeout=5000"
+	}
+	db, err := sql.Open("sqlite3", dsn)
 	if err != nil {
 		return nil, err
 	}

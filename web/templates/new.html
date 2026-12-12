@@ -1,0 +1,186 @@
+{{define "new"}}{{template "chrome_start" .}}
+<h2>New file</h2>
+<form method="POST" action="/ui/new">
+  <div class="field">
+    <label>Namespace</label>
+    <input type="text" name="namespace" value="{{.Namespace}}" required />
+  </div>
+  <div class="field">
+    <label>Filename</label>
+    <input type="text" name="filename" required />
+  </div>
+  <div class="field">
+    <label>Content</label>
+    <textarea name="content"></textarea>
+  </div>
+  <div class="field">
+    <label>Comment (optional)</label>
+    <textarea name="comment" rows="2" style="min-height:60px" placeholder="Why this change?"></textarea>
+  </div>
+  <label class="field-inline">
+    <input type="checkbox" name="already_reviewed" value="1" />
+    I've already reviewed this
+  </label>
+  <div class="actions">
+    <button type="submit">Create</button>
+    <a class="btn btn-secondary" href="/ui/">Cancel</a>
+  </div>
+</form>
+
+<h2>Upload folder</h2>
+<p class="meta">Every .md file lands at its relative path, folder name included. Nothing is overwritten — any clash blocks the whole upload.</p>
+<form id="upload-form">
+  <div class="field">
+    <label>Namespace</label>
+    <input type="text" id="up-ns" value="{{.Namespace}}" required />
+  </div>
+  <div class="field" id="up-drop" style="border:2px dashed var(--border-strong);border-radius:8px;padding:16px;text-align:center">
+    <p class="meta" style="margin:0 0 8px">Drop a folder or .md files here, or pick:</p>
+    <input type="file" id="up-dir" webkitdirectory multiple />
+    <input type="file" id="up-files" accept=".md" multiple />
+  </div>
+  <div id="up-summary" class="meta"></div>
+  <div class="field">
+    <label>Comment (optional)</label>
+    <textarea id="up-comment" rows="2" style="min-height:60px" placeholder="Why this upload?"></textarea>
+  </div>
+  <label class="field-inline">
+    <input type="checkbox" id="up-reviewed" value="1" />
+    I've already reviewed these
+  </label>
+  <div class="actions">
+    <button type="submit" id="up-submit" disabled>Upload</button>
+  </div>
+</form>
+<script>
+(function () {
+  var nsInput = document.getElementById('up-ns');
+  var summary = document.getElementById('up-summary');
+  var submit = document.getElementById('up-submit');
+  var md = [];  // [{path, file}]
+
+  function el(tag, text) { var e = document.createElement(tag); if (text != null) e.textContent = text; return e; }
+
+  // Dot-paths (.DS_Store, .obsidian/, .git/) are skipped silently. Other
+  // non-.md files are confirmed and skipped — never read, never sent.
+  function take(items, unreadable) {
+    md = [];
+    if (unreadable && unreadable.length) {
+      alert('These could not be read and will be left out:\n\n' + unreadable.join('\n'));
+    }
+    var skipped = [];
+    items.forEach(function (it) {
+      var p = it.path.replace(/^\/+/, '');
+      if (p.split('/').some(function (s) { return s.charAt(0) === '.'; })) return;
+      if (!/\.md$/i.test(p)) { skipped.push(p); return; }
+      md.push({ path: p, file: it.file });
+    });
+    if (skipped.length && !confirm('These non-markdown files will be skipped:\n\n' + skipped.join('\n'))) {
+      md = [];
+      render(null);
+      return;
+    }
+    check();
+  }
+
+  // Each check bumps seq; replies to an older drop or namespace are ignored so
+  // a slow response can't enable Upload with a stale summary.
+  var seq = 0;
+  function check() {
+    var mine = ++seq;
+    submit.disabled = true;
+    if (!md.length) { render(null); return; }
+    if (!nsInput.value.trim()) { summary.textContent = 'Enter a namespace.'; return; }
+    summary.textContent = 'Checking…';
+    fetch('/ui/upload/check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        namespace: nsInput.value,
+        files: md.map(function (m) { return { path: m.path, size: m.file.size }; })
+      })
+    }).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { throw new Error(t); });
+      return r.json();
+    }).then(function (plan) { if (mine === seq) render(plan); },
+            function (e) { if (mine === seq) summary.textContent = 'Check failed: ' + e.message; });
+  }
+
+  function render(plan) {
+    summary.innerHTML = '';
+    submit.disabled = !(plan && plan.ok);
+    if (!plan) { if (!md.length) summary.textContent = 'No markdown files selected.'; return; }
+    summary.appendChild(el('p', plan.create + ' file' + (plan.create === 1 ? '' : 's') + ' to create' +
+      (plan.new_namespace ? ' in a new namespace "' + nsInput.value.trim().toLowerCase() + '"' : '') + '.'));
+    function list(title, rows) {
+      if (!rows.length) return;
+      summary.appendChild(el('strong', title));
+      var ul = el('ul');
+      rows.forEach(function (r) { ul.appendChild(el('li', r)); });
+      summary.appendChild(ul);
+    }
+    list('Already exist:', plan.conflicts.map(function (c) { return c.path + (c.path === c.existing ? '' : ' (as ' + c.existing + ')'); }));
+    list('Same name twice:', plan.duplicates.map(function (g) { return g.join(', '); }));
+    list('Over 1 MB:', plan.oversized);
+    list('Not allowed:', plan.invalid);
+  }
+
+  // Drag-and-drop: walk directory entries so dropped folders keep their paths.
+  function walk(entry, prefix, out, failed) {
+    return new Promise(function (resolve) {
+      var fail = function () { failed.push(prefix + entry.name); resolve(); };
+      if (entry.isFile) {
+        entry.file(function (f) { out.push({ path: prefix + entry.name, file: f }); resolve(); }, fail);
+        return;
+      }
+      var reader = entry.createReader();
+      var all = [];
+      (function next() {
+        reader.readEntries(function (batch) {
+          if (!batch.length) {
+            Promise.all(all.map(function (e) { return walk(e, prefix + entry.name + '/', out, failed); })).then(resolve);
+            return;
+          }
+          all = all.concat(Array.from(batch));
+          next();
+        }, fail);
+      })();
+    });
+  }
+
+  var drop = document.getElementById('up-drop');
+  drop.addEventListener('dragover', function (e) { e.preventDefault(); });
+  drop.addEventListener('drop', function (e) {
+    e.preventDefault();
+    var out = [], failed = [];
+    var entries = Array.from(e.dataTransfer.items)
+      .map(function (i) { return i.webkitGetAsEntry && i.webkitGetAsEntry(); })
+      .filter(Boolean);
+    Promise.all(entries.map(function (en) { return walk(en, '', out, failed); })).then(function () { take(out, failed); });
+  });
+  document.getElementById('up-dir').addEventListener('change', function (e) {
+    take(Array.from(e.target.files).map(function (f) { return { path: f.webkitRelativePath || f.name, file: f }; }));
+  });
+  document.getElementById('up-files').addEventListener('change', function (e) {
+    take(Array.from(e.target.files).map(function (f) { return { path: f.name, file: f }; }));
+  });
+  nsInput.addEventListener('change', check);
+
+  document.getElementById('upload-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var fd = new FormData();
+    fd.append('namespace', nsInput.value);
+    fd.append('comment', document.getElementById('up-comment').value);
+    if (document.getElementById('up-reviewed').checked) fd.append('already_reviewed', '1');
+    md.forEach(function (m) { fd.append('path', m.path); fd.append('file', m.file, m.path); });
+    submit.disabled = true;
+    summary.textContent = 'Uploading…';
+    fetch('/ui/upload', { method: 'POST', body: fd }).then(function (r) {
+      if (r.status === 409) return r.json().then(render);
+      if (!r.ok) return r.text().then(function (t) { summary.textContent = 'Upload failed: ' + t; });
+      location.href = r.url;
+    }, function (err) { summary.textContent = 'Upload failed: ' + err.message; });
+  });
+})();
+</script>
+{{template "chrome_end"}}{{end}}

@@ -1,0 +1,22 @@
+{{define "authorize"}}<!DOCTYPE html><html><head><title>Authorize — go-brain</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>{{template "ui_css"}}
+  body { max-width: 380px; margin: 80px auto; padding: 20px; }
+  .host { color: var(--text-muted); margin-top: -8px; }
+</style>
+<script>{{template "theme_boot_js"}}</script>
+</head><body>
+<h2>go-brain</h2>
+<p class="host">{{.Host}}</p>
+<p>An app is asking to read and write your memory on this server.</p>
+{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+<form method="POST" action="/oauth/authorize">
+  <input type="hidden" name="redirect_uri" value="{{.P.RedirectURI}}" />
+  <input type="hidden" name="state" value="{{.P.State}}" />
+  <input type="hidden" name="code_challenge" value="{{.P.CodeChallenge}}" />
+  <input type="hidden" name="code_challenge_method" value="{{.P.CodeChallengeMethod}}" />
+  <input type="password" name="secret" placeholder="Secret key" autocomplete="current-password" autofocus />
+  <button type="submit">Authorize</button>
+</form>
+</body></html>{{end}}

@@ -1,0 +1,142 @@
+{{define "home"}}{{template "chrome_start" .}}
+{{if not .Groups}}<p class="meta">No files yet. <a href="/ui/new">Create one.</a></p>{{end}}
+{{if .Groups}}<p class="meta">≈ {{tokens .GrandTotal}} tokens total</p>{{end}}
+
+{{/* Render every namespace; JS below shows the picker-selected one + global
+     (always, pinned last). global sorts to the bottom in handleUIHome. */}}
+{{range .Groups}}
+<details class="ns" open data-ns="{{.Namespace}}" data-tags="{{range .Tags}}{{.}} {{end}}">
+  <summary>
+    <h3>
+      {{.Namespace}}
+      {{if .PendingCount}}<span class="pending-dot" title="{{.PendingCount}} pending">●</span>{{end}}
+      <span class="meta" style="text-transform:none;letter-spacing:normal;font-weight:normal">≈ {{tokens .TotalSize}} tokens</span>
+      {{range .Tags}}<span class="mini-tag">{{.}}</span>{{end}}
+      <a href="/ui/new?ns={{.Namespace}}" onclick="event.stopPropagation()" style="font-size:12px;margin-left:8px">+ new</a>
+      <a href="/ui/export/{{.Namespace}}.zip" onclick="event.stopPropagation()" style="font-size:12px;margin-left:4px">↓ download</a>
+      <a href="/ui/export/{{.Namespace}}.zip?include_archive=1" onclick="event.stopPropagation()" style="font-size:12px;margin-left:4px">↓ +archive</a>
+    </h3>
+  </summary>
+  {{template "treeChildren" (nodeCtx .Namespace .Tree)}}
+</details>
+{{end}}
+
+<details class="ns-picker" id="ns-picker" style="display:none">
+  <summary><span>Switch namespace</span><span id="ns-current" class="meta" style="font-weight:normal;text-transform:none;letter-spacing:normal"></span></summary>
+  <div class="ns-picker-body">
+    <input type="text" id="ns-search" class="ns-search" placeholder="Search namespaces…" autocomplete="off" />
+    <div class="tag-filter" id="ns-tag-filter"></div>
+    <ul class="ns-list" id="ns-list"></ul>
+  </div>
+</details>
+
+<script>
+(function () {
+  var panels = Array.from(document.querySelectorAll('.ns'));
+  if (!panels.length) return;
+  var picker = document.getElementById('ns-picker');
+  var search = document.getElementById('ns-search');
+  var tagBar = document.getElementById('ns-tag-filter');
+  var list = document.getElementById('ns-list');
+  var current = document.getElementById('ns-current');
+
+  var others = [];
+  panels.forEach(function (p) {
+    var name = p.getAttribute('data-ns');
+    var tags = (p.getAttribute('data-tags') || '').trim().split(/\s+/).filter(Boolean);
+    if (name !== 'global') others.push({ name: name, el: p, tags: tags });
+  });
+
+  // Non-global panels are hidden until picked; global always shows (pinned last).
+  others.forEach(function (o) { o.el.style.display = 'none'; });
+  if (others.length === 0) return;  // only global exists — no picker needed
+
+  // Picker sits above all panels. Collapsed by default; open state persisted.
+  panels[0].parentNode.insertBefore(picker, panels[0]);
+  picker.style.display = '';
+  picker.open = localStorage.getItem('gb-ns-picker-open') === '1';
+  picker.addEventListener('toggle', function () {
+    localStorage.setItem('gb-ns-picker-open', picker.open ? '1' : '0');
+  });
+
+  var entries = others.map(function (o) {
+    var li = document.createElement('li');
+    li.className = 'ns-entry';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    var label = document.createElement('span');
+    label.textContent = o.name;
+    btn.appendChild(label);
+    if (o.tags.length) {
+      var wrap = document.createElement('span');
+      wrap.className = 'entry-tags';
+      o.tags.forEach(function (t) {
+        var c = document.createElement('span');
+        c.className = 'mini-tag';
+        c.textContent = t;
+        wrap.appendChild(c);
+      });
+      btn.appendChild(wrap);
+    }
+    btn.addEventListener('click', function () { select(o.name); });
+    li.appendChild(btn);
+    list.appendChild(li);
+    return { o: o, li: li };
+  });
+
+  var allTags = {};
+  others.forEach(function (o) { o.tags.forEach(function (t) { allTags[t] = true; }); });
+  var activeTag = null;
+  Object.keys(allTags).sort().forEach(function (t) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = t;
+    b.dataset.tag = t;
+    b.addEventListener('click', function () {
+      activeTag = (activeTag === t) ? null : t;
+      Array.from(tagBar.children).forEach(function (x) { x.classList.toggle('active', x.dataset.tag === activeTag); });
+      applyFilter();
+    });
+    tagBar.appendChild(b);
+  });
+
+  function applyFilter() {
+    var q = search.value.trim().toLowerCase();
+    entries.forEach(function (e) {
+      var matchName = !q || e.o.name.toLowerCase().indexOf(q) >= 0;
+      var matchTag = !activeTag || e.o.tags.indexOf(activeTag) >= 0;
+      e.li.style.display = (matchName && matchTag) ? '' : 'none';
+    });
+  }
+  search.addEventListener('input', applyFilter);
+
+  function select(name) {
+    others.forEach(function (o) { o.el.style.display = (o.name === name) ? '' : 'none'; });
+    entries.forEach(function (e) { e.li.classList.toggle('selected', e.o.name === name); });
+    if (current) current.textContent = '— ' + name;
+    localStorage.setItem('gb-ns', name);
+  }
+
+  // ?ns= (e.g. after an upload) wins over the remembered namespace; ?open=
+  // scrolls to that top-level folder in it.
+  var params = new URLSearchParams(location.search);
+  var has = function (n) { return n && others.some(function (o) { return o.name === n; }); };
+  var stored = localStorage.getItem('gb-ns');
+  var initial = has(params.get('ns')) ? params.get('ns') : has(stored) ? stored : others[0].name;
+  select(initial);
+
+  var openFolder = params.get('open');
+  if (openFolder) {
+    var panel = document.querySelector('.ns[data-ns="' + CSS.escape(params.get('ns') || '') + '"]');
+    var folders = panel ? panel.querySelectorAll(':scope > ul.tree > li > details') : [];
+    Array.from(folders).forEach(function (d) {
+      var label = d.querySelector('summary .folder');
+      if (label && label.textContent === openFolder + '/') {
+        d.open = true;
+        d.scrollIntoView({ block: 'start' });
+      }
+    });
+  }
+})();
+</script>
+{{template "chrome_end"}}{{end}}

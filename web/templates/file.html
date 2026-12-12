@@ -1,0 +1,162 @@
+{{define "file"}}{{template "chrome_start" .}}
+<p class="meta"><a href="/ui/">← all</a> / {{.Namespace}} / <strong>{{.Filename}}</strong>{{if or .HasPending .HasMovedFrom}} <span class="pending-dot">●</span>{{end}}</p>
+<p class="meta">Updated {{.UpdatedAt}} · ≈ {{tokens .Size}} tokens</p>
+
+{{if .HasMovedFrom}}
+<div class="review-banner">
+  <strong>Moved here from {{.MovedFromNamespace}} / {{.MovedFromFilename}} — pending review.</strong>
+  {{if not .HasPending}}
+  <form class="inline" method="POST" action="/ui/review?ns={{.Namespace | urlquery}}&name={{.Filename | urlquery}}">
+    <button type="submit" class="btn-success">Approve</button>
+  </form>
+  <form class="inline" method="POST" action="/ui/reject?ns={{.Namespace | urlquery}}&name={{.Filename | urlquery}}"
+        onsubmit="return confirm('Reject the move? The file will be moved back to its original path.')">
+    <button type="submit" class="btn-danger">Reject move</button>
+  </form>
+  {{end}}
+</div>
+{{end}}
+
+{{if .HasPending}}
+<div class="review-banner">
+  <strong id="banner-text">Unreviewed changes since last review.</strong>
+  <form id="form-save" method="POST" action="/ui/edit?ns={{.Namespace | urlquery}}&name={{.Filename | urlquery}}">
+    <input type="hidden" name="content" />
+    <button type="submit" id="btn-save" disabled>Save</button>
+  </form>
+  <form id="form-review" method="POST" action="/ui/edit?ns={{.Namespace | urlquery}}&name={{.Filename | urlquery}}">
+    <input type="hidden" name="content" />
+    <input type="hidden" name="already_reviewed" value="1" />
+    <button type="submit" class="btn-success">Approve</button>
+  </form>
+  <form id="form-reject" method="POST" action="/ui/reject?ns={{.Namespace | urlquery}}&name={{.Filename | urlquery}}"
+        onsubmit="return confirm('Reject pending changes? Any unsaved edits will also be discarded.')">
+    <button type="submit" class="btn-danger">Reject</button>
+  </form>
+</div>
+<textarea id="content-left" style="display:none">{{.Content}}</textarea>
+<textarea id="content-right" style="display:none">{{.New}}</textarea>
+<div class="diff-toolbar">
+  <label><input type="checkbox" id="toggle-wrap" /> Word wrap</label>
+  <label><input type="checkbox" id="toggle-sbs" /> Side-by-side</label>
+</div>
+<div class="diff-container"><div id="diff"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs/loader.min.js"></script>
+<script>
+  require.config({ paths: { 'vs': 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs' } });
+  require(['vs/editor/editor.main'], function () {
+    var oldText = document.getElementById('content-left').value;
+    var newText = document.getElementById('content-right').value;
+    var lang = /\.md$/i.test({{.Filename}}) ? 'markdown' : 'plaintext';
+
+    // Persist toggle state across files; defaults: wrap on, inline view.
+    var wrap = localStorage.getItem('gb-diff-wrap') !== '0';
+    var sbs  = localStorage.getItem('gb-diff-sbs')  === '1';
+
+    var wrapBox = document.getElementById('toggle-wrap');
+    var sbsBox  = document.getElementById('toggle-sbs');
+    wrapBox.checked = wrap;
+    sbsBox.checked  = sbs;
+
+    var initialTheme = window.gbCurrentTheme() === 'dark' ? 'vs-dark' : 'vs';
+    monaco.editor.setTheme(initialTheme);
+
+    var diff = monaco.editor.createDiffEditor(document.getElementById('diff'), {
+      readOnly: false,          // modified side is editable so the user can revise during review
+      renderSideBySide: sbs,
+      // Without this, Monaco silently falls back to the inline view when the
+      // viewport is narrow — making the "Side-by-side" toggle look broken.
+      useInlineViewWhenSpaceIsLimited: false,
+      automaticLayout: true,
+      originalEditable: false,  // left side (last reviewed) stays read-only
+      hideUnchangedRegions: { enabled: false },
+      wordWrap: wrap ? 'on' : 'off',
+      theme: initialTheme
+    });
+    diff.setModel({
+      original: monaco.editor.createModel(oldText, lang),
+      modified: monaco.editor.createModel(newText, lang)
+    });
+
+    // Dirty tracking: enable Save + flag the banner when the modified side
+    // diverges from the server's new column.
+    var saveBtn   = document.getElementById('btn-save');
+    var banner    = document.getElementById('banner-text');
+    var bannerOK  = 'Unreviewed changes since last review.';
+    var bannerDirty = 'Unreviewed changes since last review. — edits unsaved';
+    function currentText() { return diff.getModel().modified.getValue(); }
+    function isDirty()     { return currentText() !== newText; }
+    function refreshDirty() {
+      var d = isDirty();
+      saveBtn.disabled = !d;
+      banner.textContent = d ? bannerDirty : bannerOK;
+    }
+    diff.getModel().modified.onDidChangeContent(refreshDirty);
+
+    // Inject current diff text into Save + Review forms at submit time, and
+    // mark that we're submitting on purpose so beforeunload doesn't prompt.
+    var submitting = false;
+    ['form-save', 'form-review', 'form-reject'].forEach(function (id) {
+      var f = document.getElementById(id);
+      f.addEventListener('submit', function () {
+        submitting = true;
+        var hidden = f.querySelector('input[name=content]');
+        if (hidden) hidden.value = currentText();
+      });
+    });
+    // Warn before nav if the user has unsaved edits — but only for real navs,
+    // not for our own form submissions.
+    window.addEventListener('beforeunload', function (e) {
+      if (submitting) return;
+      if (isDirty()) { e.preventDefault(); e.returnValue = ''; }
+    });
+
+    wrapBox.addEventListener('change', function () {
+      var on = wrapBox.checked;
+      localStorage.setItem('gb-diff-wrap', on ? '1' : '0');
+      diff.updateOptions({ wordWrap: on ? 'on' : 'off' });
+    });
+    sbsBox.addEventListener('change', function () {
+      var on = sbsBox.checked;
+      localStorage.setItem('gb-diff-sbs', on ? '1' : '0');
+      diff.updateOptions({
+        renderSideBySide: on,
+        useInlineViewWhenSpaceIsLimited: false
+      });
+      // Force re-layout; updateOptions doesn't always retrigger it.
+      diff.layout();
+    });
+  });
+</script>
+{{else}}
+<div class="actions">
+  <a class="btn" href="/ui/edit?ns={{.Namespace | urlquery}}&name={{.Filename | urlquery}}">Edit</a>
+  {{if not .IsArchived}}
+  <form class="inline" method="POST" action="/ui/archive?ns={{.Namespace | urlquery}}&name={{.Filename | urlquery}}" onsubmit="return confirm('Archive {{.Filename}}?')">
+    <button type="submit" class="btn-secondary">Archive</button>
+  </form>
+  {{end}}
+  <form class="inline" method="POST" action="/ui/delete?ns={{.Namespace | urlquery}}&name={{.Filename | urlquery}}" onsubmit="return confirm('Delete {{.Filename}}?')">
+    <button type="submit" class="btn-danger">Delete</button>
+  </form>
+  <form class="inline" method="POST" action="/ui/hard-delete?ns={{.Namespace | urlquery}}&name={{.Filename | urlquery}}" onsubmit="return confirm('Permanently erase {{.Filename}}? This cannot be undone.')">
+    <button type="submit" class="btn-danger">Hard Delete</button>
+  </form>
+</div>
+{{if .Rendered}}<div class="md">{{.Rendered}}</div>{{else}}<pre>{{.Content}}</pre>{{end}}
+{{end}}
+
+<div class="comments" id="comments-section">
+  <h3>
+    Comments
+    {{if .IncludeHistory}}
+    <a class="toggle-history" href="?ns={{.Namespace | urlquery}}&name={{.Filename | urlquery}}">Hide history</a>
+    {{else}}
+    <a class="toggle-history" href="?ns={{.Namespace | urlquery}}&name={{.Filename | urlquery}}&history=1">Show history</a>
+    {{end}}
+  </h3>
+  <div id="comments-list">
+    {{template "comments_fragment" (dict "Comments" .Comments "NextOffset" 20 "HaveMore" .CommentsHaveMore "Namespace" .Namespace "Filename" .Filename "IncludeReviewed" .IncludeHistory)}}
+  </div>
+</div>
+{{template "chrome_end"}}{{end}}

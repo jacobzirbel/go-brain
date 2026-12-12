@@ -1,0 +1,32 @@
+{{define "inboxChildren"}}{{$ns := .NS}}<ul class="tree">
+  {{range .Node.Children}}
+  <li>
+    {{if .IsFile}}
+    <div class="inbox-row">
+      <a href="/ui/file?ns={{$ns | urlquery}}&name={{.FullPath | urlquery}}">{{.Name}}</a>
+      <span class="pending-dot">●</span>
+      {{if .File.MovedFromFilename}}<span class="pending-tag">← moved from {{.File.MovedFromNamespace}} / {{.File.MovedFromFilename}}</span>{{end}}
+      <form class="approve-form" method="POST" action="/ui/review?ns={{$ns | urlquery}}&name={{.FullPath | urlquery}}&return=inbox">
+        <button type="submit" class="approve" title="Approve">✓</button>
+      </form>
+    </div>
+    <div class="meta">
+      {{if .File.CommentCount}}{{.File.CommentCount}} comment{{if ne .File.CommentCount 1}}s{{end}} · {{snippet .File.LastCommentSnippet}}{{else}}no comment{{end}}
+      · {{.File.SortAt}}
+    </div>
+    {{else}}
+    <details open>
+      <summary>
+        <span class="folder">{{.Name}}/</span>
+        <span class="meta"><span class="pending-tag">{{.Pending}}</span></span>
+        <form class="approve-form" method="POST" action="/ui/review-folder?ns={{$ns | urlquery}}&prefix={{.FullPath | urlquery}}"
+              onsubmit="return confirm('Approve all {{.Pending}} pending in {{.Name}}/?')">
+          <button type="submit" class="approve" onclick="event.stopPropagation()">✓ Approve all</button>
+        </form>
+      </summary>
+      {{template "inboxChildren" (nodeCtx $ns .)}}
+    </details>
+    {{end}}
+  </li>
+  {{end}}
+</ul>{{end}}

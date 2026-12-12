@@ -1,0 +1,15 @@
+{{define "login"}}<!DOCTYPE html><html><head><title>go-brain — Login</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<style>{{template "ui_css"}}
+  body { max-width: 360px; margin: 80px auto; padding: 20px; }
+</style>
+<script>{{template "theme_boot_js"}}</script>
+</head><body>
+<h2>go-brain</h2>
+{{if eq .Error "locked"}}<p class="error">Too many wrong attempts. Wait 15 minutes and try again.</p>{{else if .Error}}<p class="error">Invalid password.</p>{{end}}
+<form method="POST" action="/ui/login">
+  <input type="password" name="password" placeholder="Password" autofocus />
+  <button type="submit">Sign in</button>
+</form>
+</body></html>{{end}}

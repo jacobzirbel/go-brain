@@ -1,0 +1,19 @@
+{{define "treeChildren"}}{{$ns := .NS}}<ul class="tree">
+  {{range .Node.Children}}
+  <li>
+    {{if .IsFile}}
+    <a href="/ui/file?ns={{$ns | urlquery}}&name={{.FullPath | urlquery}}">{{.Name}}</a>
+    {{if .HasPending}} <span class="pending-dot" title="pending review">●</span>{{end}}
+    <span class="meta">— {{.File.UpdatedAt}} · ≈ {{tokens .Size}} tokens</span>
+    {{else}}
+    <details {{if not (isArchiveFolder .Name)}}open{{end}}>
+      <summary>
+        <span class="folder">{{.Name}}/</span>
+        <span class="meta">≈ {{tokens .Size}} tokens{{if .Pending}}, <span class="pending-tag">{{.Pending}} pending</span>{{end}}</span>
+      </summary>
+      {{template "treeChildren" (nodeCtx $ns .)}}
+    </details>
+    {{end}}
+  </li>
+  {{end}}
+</ul>{{end}}

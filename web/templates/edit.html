@@ -1,0 +1,20 @@
+{{define "edit"}}{{template "chrome_start" .}}
+<p class="meta"><a href="/ui/">← all</a> / {{.Namespace}} / <strong>{{.Filename}}</strong> (editing)</p>
+<form method="POST" action="/ui/edit?ns={{.Namespace | urlquery}}&name={{.Filename | urlquery}}">
+  <div class="field">
+    <textarea name="content">{{.Content}}</textarea>
+  </div>
+  <div class="field">
+    <label>Comment (optional)</label>
+    <textarea name="comment" rows="2" style="min-height:60px" placeholder="Why this change?"></textarea>
+  </div>
+  <label class="field-inline">
+    <input type="checkbox" name="already_reviewed" value="1" />
+    I've already reviewed this
+  </label>
+  <div class="actions">
+    <button type="submit">Save</button>
+    <a class="btn btn-secondary" href="/ui/file?ns={{.Namespace | urlquery}}&name={{.Filename | urlquery}}">Cancel</a>
+  </div>
+</form>
+{{template "chrome_end"}}{{end}}

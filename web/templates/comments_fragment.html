@@ -1,0 +1,18 @@
+{{define "comments_fragment"}}
+{{if not .Comments}}<p class="meta">No comments.</p>{{end}}
+{{range .Comments}}
+<div class="comment {{if .Reviewed}}reviewed{{end}}">
+  <div class="meta">{{.CreatedAt}}{{if .Reviewed}} · reviewed{{end}}</div>
+  <div class="body">{{.Content}}</div>
+</div>
+{{end}}
+{{if .HaveMore}}
+<form method="GET" action="/ui/comments" style="margin-top:10px">
+  <input type="hidden" name="ns" value="{{.Namespace}}" />
+  <input type="hidden" name="file" value="{{.Filename}}" />
+  <input type="hidden" name="offset" value="{{.NextOffset}}" />
+  {{if .IncludeReviewed}}<input type="hidden" name="include_reviewed" value="1" />{{end}}
+  <button type="submit" class="btn btn-secondary">Show more</button>
+</form>
+{{end}}
+{{end}}

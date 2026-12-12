@@ -1,0 +1,17 @@
+{{define "inbox"}}{{template "chrome_start" .}}
+<h2>Inbox{{if .Total}} <span class="meta" style="font-size:15px">({{.Total}})</span>{{end}}</h2>
+{{if not .Groups}}<p class="meta">No pending changes.</p>{{end}}
+{{range .Groups}}
+<div class="ns" data-ns="{{.Namespace}}">
+  <h3>
+    {{.Namespace}}
+    <span class="pending-tag">{{.Pending}} pending</span>
+    <form class="approve-form" style="margin-left:auto" method="POST" action="/ui/review-folder?ns={{.Namespace | urlquery}}"
+          onsubmit="return confirm('Approve all {{.Pending}} pending in {{.Namespace}}?')">
+      <button type="submit" class="approve">✓ Approve all</button>
+    </form>
+  </h3>
+  {{template "inboxChildren" (nodeCtx .Namespace .Tree)}}
+</div>
+{{end}}
+{{template "chrome_end"}}{{end}}

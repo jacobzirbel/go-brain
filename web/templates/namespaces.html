@@ -1,0 +1,59 @@
+{{define "namespaces"}}{{template "chrome_start" .}}
+<h2>Namespaces</h2>
+<p class="meta">Close a namespace to retire it from boot, search, and the namespace list without deleting it — reopen anytime. Tags are UI-only labels for organizing. Filter by tag below.</p>
+
+<div class="tag-filter" id="tag-filter"></div>
+
+<div id="ns-list">
+{{range .Records}}
+  {{$ns := .Name}}
+  <div class="ns-row{{if .Closed}} closed{{end}}" data-tags="{{range .Tags}}{{.}} {{end}}">
+    <span class="ns-name">{{$ns}}</span>
+    {{if .Closed}}<span class="pending-tag" style="color:var(--text-soft)">closed</span>{{end}}
+    {{range .Tags}}
+    <span class="tag-chip">{{.}}
+      <form method="POST" action="/ui/ns-tag-remove?ns={{$ns | urlquery}}&tag={{. | urlquery}}"><button type="submit" title="remove tag">✕</button></form>
+    </span>
+    {{end}}
+    <form class="inline" method="POST" action="/ui/ns-tag-add?ns={{$ns | urlquery}}">
+      <input type="text" name="tag" placeholder="+ tag" style="width:88px;padding:4px 8px;font-size:12px" />
+    </form>
+    <span style="margin-left:auto">
+    {{if .Closed}}
+      <form class="inline" method="POST" action="/ui/ns-reopen?ns={{$ns | urlquery}}"><button type="submit" style="font-size:12px">↑ reopen</button></form>
+    {{else}}
+      <form class="inline" method="POST" action="/ui/ns-close?ns={{$ns | urlquery}}"
+            onsubmit="return confirm('Close {{$ns}}? Hidden from boot, search, and the namespace list until reopened.')"><button type="submit" style="font-size:12px">✕ close</button></form>
+    {{end}}
+    </span>
+  </div>
+{{end}}
+</div>
+
+<script>
+(function () {
+  var rows = Array.from(document.querySelectorAll('.ns-row'));
+  var bar = document.getElementById('tag-filter');
+  var seen = {};
+  rows.forEach(function (r) {
+    (r.getAttribute('data-tags') || '').trim().split(/\s+/).forEach(function (t) { if (t) seen[t] = true; });
+  });
+  var tags = Object.keys(seen).sort();
+  if (!tags.length) return;
+  var active = null;
+  function apply() {
+    rows.forEach(function (r) {
+      var rt = (r.getAttribute('data-tags') || '').trim().split(/\s+/);
+      r.style.display = (!active || rt.indexOf(active) >= 0) ? '' : 'none';
+    });
+    Array.from(bar.children).forEach(function (b) { b.classList.toggle('active', b.dataset.tag === active); });
+  }
+  tags.forEach(function (t) {
+    var b = document.createElement('button');
+    b.textContent = t; b.dataset.tag = t;
+    b.onclick = function () { active = (active === t) ? null : t; apply(); };
+    bar.appendChild(b);
+  });
+})();
+</script>
+{{template "chrome_end"}}{{end}}
