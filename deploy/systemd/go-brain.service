@@ -1,0 +1,34 @@
+# Run the go-brain binary directly under systemd, without Docker.
+#
+#   sudo useradd --system --home /var/lib/go-brain --create-home go-brain
+#   sudo install -m 755 go-brain /usr/local/bin/go-brain
+#   sudo install -m 600 -o go-brain .env /etc/go-brain.env   # SECRET_KEY etc.
+#   sudo cp deploy/systemd/go-brain.service /etc/systemd/system/
+#   sudo systemctl enable --now go-brain
+#
+# Put a TLS-terminating proxy (Caddy, nginx) in front and set BASE_URL and
+# TRUST_PROXY=true in /etc/go-brain.env.
+
+[Unit]
+Description=go-brain MCP memory server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=go-brain
+WorkingDirectory=/var/lib/go-brain
+EnvironmentFile=/etc/go-brain.env
+ExecStart=/usr/local/bin/go-brain
+Restart=always
+RestartSec=5
+
+# Hardening: the process only needs its own data directory.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/go-brain
+
+[Install]
+WantedBy=multi-user.target

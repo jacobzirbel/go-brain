@@ -1,0 +1,11 @@
+.git
+.github
+.claude
+.scratch
+ref
+docs
+deploy
+*.db
+*.db-*
+.env
+go-brain

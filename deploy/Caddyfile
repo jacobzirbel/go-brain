@@ -1,0 +1,7 @@
+# Caddy obtains a certificate for {$DOMAIN} on first start; the domain's DNS
+# A/AAAA record must already point at this machine, and ports 80 and 443 must
+# be open.
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy go-brain:3049
+}

@@ -1,3 +1,5 @@
+# Deploys the maintainer's own instance. Forks skip it; to deploy your own,
+# see the README instead.
 name: Deploy
 
 on:
@@ -6,6 +8,7 @@ on:
 
 jobs:
   deploy:
+    if: github.repository == 'jacobzirbel/go-brain'
     runs-on: ubuntu-latest
     steps:
       - name: Deploy to VM

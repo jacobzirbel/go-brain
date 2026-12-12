@@ -1,3 +1,8 @@
 ref/
 go-brain
 .scratch
+.env
+*.db
+*.db-journal
+*.db-wal
+*.db-shm

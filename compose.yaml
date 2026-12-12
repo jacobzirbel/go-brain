@@ -1,0 +1,37 @@
+# go-brain behind Caddy, which gets and renews an HTTPS certificate for $DOMAIN.
+# Setup: cp .env.example .env, fill it in, then: docker compose up -d
+# (deploy/install.sh does all of this on a fresh VM.)
+
+services:
+  go-brain:
+    image: ghcr.io/jacobzirbel/go-brain:latest
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      BASE_URL: https://${DOMAIN:?set DOMAIN in .env}
+      DB_PATH: /data/brain.db
+      TRUST_PROXY: "true" # only Caddy can reach this container
+    volumes:
+      - brain-data:/data
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - go-brain
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  brain-data:
+  caddy-data:
+  caddy-config:
